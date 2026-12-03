@@ -19,6 +19,8 @@
       </div>
       <div class="col-auto row q-col-gutter-sm items-center">
         <DashboardFavorite kind="cron" :id="selectedProfile || ''" />
+        <q-btn label="Recupera giornata" color="primary" outline no-caps
+          :disable="!selectedProfile || calculationActive" @click="openBacktestRecovery()" />
         <div class="col-auto">
           <q-select
             v-model="selectedProfile"
@@ -73,6 +75,23 @@
     <div v-if="!selectedProfile && !loading" class="text-grey-6 q-pa-lg text-center">
       Nessun profilo trovato nel registro. I profili appaiono qui appena hanno almeno un dato in una delle Fasi D/A/C/B.
     </div>
+
+      <q-dialog v-model="recoveryDialog" persistent>
+        <q-card style="min-width: 380px; max-width: 95vw">
+          <q-card-section>
+            <div class="text-h6">Riesegui Backtest</div>
+            <div>Profilo {{ selectedProfile }}</div>
+            <div class="text-caption q-mb-sm">Recupera una giornata con codice, configurazione e dati disponibili al rilancio. Può creare gli ingressi mancanti e recuperare le uscite. Usa il calendario condiviso.</div>
+            <q-input v-model="recoveryDate" type="date" label="Giornata da recuperare *" stack-label :disable="recoverySaving" />
+            <q-input v-model="recoveryCash" type="number" min="0" step="any" label="Capitale Backtest" hint="Obbligatorio se il run precedente non lo ha registrato." :disable="recoverySaving" />
+            <q-input v-model="recoveryComment" type="textarea" label="Motivo del recupero *" :disable="recoverySaving" />
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat label="Indietro" :disable="recoverySaving" v-close-popup />
+            <q-btn color="primary" label="Riesegui Backtest" :loading="recoverySaving" @click="confirmBacktestRecovery" />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
 
     <template v-if="overview">
       <q-dialog v-model="manualCloseDialog">
@@ -129,6 +148,41 @@
         </q-card-section>
         <q-separator />
         <q-card-section>
+            <q-card v-if="calculationJob" flat bordered class="q-mb-sm bg-grey-1">
+              <q-card-section class="q-py-sm">
+                <div class="row items-center q-col-gutter-sm">
+                  <div class="col">
+                    <b>{{ calculationJob.kind === 'backtest_recovery' ? 'Recupero Backtest' : 'Ricalcolo' }}:</b> {{ calculationStatusText }}
+                    <div v-if="calculationJob.kind === 'backtest_recovery'" class="text-caption">{{ calculationJob.request_snapshot?.trading_date }} · Motivo: {{ calculationJob.request_snapshot?.comment }}</div>
+                    <div v-if="calculationJob.kind === 'backtest_recovery' && calculationJob.result" class="text-caption">Ingressi creati: {{ (calculationJob.result.created || []).join(', ') || 'nessuno' }} · Chiuse: {{ (calculationJob.result.closed || []).join(', ') || 'nessuna' }} · Preservate: {{ (calculationJob.result.preserved || []).join(', ') || 'nessuna' }}</div>
+                    <div class="text-caption text-grey-7">
+                      Fase {{ calculationJob.phase || calculationJob.status }} ·
+                      heartbeat {{ formatTimestamp(calculationJob.heartbeat_at || calculationJob.updated_at) }}
+                    </div>
+                    <div v-if="calculationPollingError" class="text-negative text-caption">
+                      Errore di monitoraggio: {{ calculationPollingError }}
+                    </div>
+                  </div>
+                  <div class="col-auto">
+                    <q-btn flat dense no-caps color="primary" label="Log" @click="openCalculationLog" />
+                  </div>
+                </div>
+                <q-linear-progress v-if="calculationJob.progress_total" class="q-mt-sm" rounded
+                  :value="calculationJob.progress_done / calculationJob.progress_total" />
+                <div v-if="calculationJob.error" class="text-negative text-caption q-mt-xs">{{ calculationJob.error }}</div>
+              </q-card-section>
+            </q-card>
+          <q-expansion-item v-if="recoveryHistory.length" dense label="Tentativi di recupero Backtest" class="q-mb-sm">
+            <q-list dense>
+              <q-item v-for="job in recoveryHistory" :key="job.id">
+                <q-item-section>
+                  <q-item-label>{{ job.request_snapshot?.trading_date }} · {{ job.status }} · {{ formatTimestamp(job.created_at) }}</q-item-label>
+                  <q-item-label caption>Motivo: {{ job.request_snapshot?.comment }}</q-item-label>
+                </q-item-section>
+                <q-item-section side><q-btn flat dense label="Log" @click="openCalculationLog(job.id)" /></q-item-section>
+              </q-item>
+            </q-list>
+          </q-expansion-item>
           <div v-if="!selectedBaseline" class="text-grey-6">
             Crea e seleziona una baseline per confrontarla con la finestra recente.
           </div>
@@ -152,28 +206,6 @@
                 </q-btn>
               </div>
             </div>
-            <q-card v-if="calculationJob" flat bordered class="q-mb-sm bg-grey-1">
-              <q-card-section class="q-py-sm">
-                <div class="row items-center q-col-gutter-sm">
-                  <div class="col">
-                    <b>Ricalcolo:</b> {{ calculationStatusText }}
-                    <div class="text-caption text-grey-7">
-                      Fase {{ calculationJob.phase || calculationJob.status }} ·
-                      heartbeat {{ formatTimestamp(calculationJob.heartbeat_at || calculationJob.updated_at) }}
-                    </div>
-                    <div v-if="calculationPollingError" class="text-negative text-caption">
-                      Errore di monitoraggio: {{ calculationPollingError }}
-                    </div>
-                  </div>
-                  <div class="col-auto">
-                    <q-btn flat dense no-caps color="primary" label="Log" @click="openCalculationLog" />
-                  </div>
-                </div>
-                <q-linear-progress v-if="calculationJob.progress_total" class="q-mt-sm" rounded
-                  :value="calculationJob.progress_done / calculationJob.progress_total" />
-                <div v-if="calculationJob.error" class="text-negative text-caption q-mt-xs">{{ calculationJob.error }}</div>
-              </q-card-section>
-            </q-card>
             <div class="text-body1">Baseline Backtrader storica confrontata con i risultati Backtest recenti della riconciliazione giornaliera.</div>
             <q-banner v-if="differentComparisonDays.length" dense class="bg-orange-1 text-dark q-mt-sm">
               Le finestre Backtest e Alpaca non contengono sempre le stesse giornate: i valori delle due tabelle non sono direttamente confrontabili.
@@ -256,6 +288,8 @@
           </template>
           <template #detail="props">
                 <div class="q-pa-sm">
+                  <q-btn label="Riesegui Backtest" color="primary" outline dense no-caps class="q-mb-sm"
+                    :disable="calculationActive" @click="openBacktestRecovery(props.row.trading_date)" />
                   <template v-if="props.row.raw && !props.row.marketClosed && !props.row.verification && props.row.raw.status !== 'error'">
                     <ul class="q-my-xs q-pl-md">
                       <li
@@ -283,12 +317,15 @@
                         <div v-if="!props.row.decisions?.[source]" class="text-grey-6 text-caption">Nessuna ricevuta del run.</div>
                         <template v-else>
                           <div v-if="props.row.decisions[source].error" class="text-negative text-caption">{{ decisionErrorText(props.row.decisions[source]) }}</div>
+                          <div v-if="source === 'backtest' && props.row.decisions[source].payload?.recovery" class="text-caption text-primary">
+                            Run recuperato · Motivo: {{ props.row.decisions[source].payload.recovery.recovery_comment }}
+                          </div>
                           <div class="text-caption text-grey-8 q-mb-xs">Barra del segnale: {{ receiptSignalDate(props.row.decisions[source]) || 'non disponibile' }}</div>
-                          <div v-if="!(props.row.decisions[source].orders || []).length" class="text-caption text-grey-7">
+                          <div v-if="!decisionDisplayOrders(props.row.decisions[source], props.row.settlements?.[source], source).length" class="text-caption text-grey-7">
                             Nessun ordine. {{ props.row.marketClosed ? 'Mercato chiuso secondo il calendario.' : decisionReasons(props.row.decisions[source]) }}
                           </div>
                           <q-list v-else dense bordered separator class="bg-white">
-                              <q-item v-for="(order, index) in props.row.decisions[source].orders" :key="`${source}-${index}`">
+                              <q-item v-for="(order, index) in decisionDisplayOrders(props.row.decisions[source], props.row.settlements?.[source], source)" :key="`${source}-${index}`">
                                 <q-item-section>
                                   <q-item-label>
                                     {{ orderText(order, source, props.row.settlements?.[source]) }}
@@ -534,6 +571,7 @@ export default {
       historyDays: 25,
       historyDayOptions: [10, 25, 50].map(value => ({ value, label: `${value} giornate` })),
       calculationJob: null,
+      recoveryHistory: [],
       calculationTimer: null,
       calculationRequestVersion: 0,
       calculationPollingError: '',
@@ -547,6 +585,12 @@ export default {
       manualCancelDialog: false,
       manualCancelPosition: null,
       manualCancelComment: '',
+      recoveryDialog: false,
+      recoveryDate: '',
+      recoveryCash: '',
+      recoveryComment: '',
+      recoverySaving: false,
+      recoveryProfile: null,
       manualCloseSaving: false,
     }
   },
@@ -853,6 +897,37 @@ export default {
     receiptSignalDate,
     receiptOrderDate,
     orderSignalMismatch,
+    openBacktestRecovery(day = '') {
+      this.recoveryDate = day
+      this.recoveryCash = ''
+      this.recoveryComment = ''
+      this.recoveryProfile = this.selectedProfile
+      this.recoveryDialog = true
+    },
+    async confirmBacktestRecovery() {
+      const profile = this.recoveryProfile
+      const tradingDate = this.recoveryDate
+      const comment = this.recoveryComment.trim()
+      const cash = this.recoveryCash === '' ? null : Number(this.recoveryCash)
+      if (!profile || profile !== this.selectedProfile || !tradingDate || !comment || (cash !== null && (!Number.isFinite(cash) || cash <= 0))) {
+        this.$q.notify({ color: 'negative', message: 'Indica giornata, motivo e un capitale positivo, se inserito.' })
+        return
+      }
+      this.recoverySaving = true
+      try {
+        const { data } = await api.post(`/dyn/obs/watchtower/cron/${encodeURIComponent(profile)}/backtest-reruns`, { trading_date: tradingDate, cash, comment })
+        this.recoveryDialog = false
+        if (profile === this.selectedProfile) {
+          this.calculationJob = data
+          this.startCalculationPolling(data.id, profile)
+        }
+        this.$q.notify({ color: 'positive', message: 'Recupero Backtest accodato.' })
+      } catch (error) {
+        this.$q.notify({ color: 'negative', message: error?.response?.data?.error || error?.message || 'Recupero non avviato' })
+      } finally {
+        this.recoverySaving = false
+      }
+    },
     openManualClose(position) {
       this.manualClosePosition = position
       this.manualCloseDate = ''
@@ -935,11 +1010,12 @@ export default {
       const version = ++this.calculationRequestVersion
       this.stopCalculationPolling()
       this.calculationPollingError = ''
-      if (!profile) { this.calculationJob = null; return }
+      if (!profile) { this.calculationJob = null; this.recoveryHistory = []; return }
       try {
         const { data } = await api.get('/dyn/sc/calculations', { params: { profile, limit: 20, _ts: Date.now() } })
         if (version !== this.calculationRequestVersion || profile !== this.selectedProfile) return
-        this.calculationJob = (data || []).find(job => job.kind === 'backtest_rebuild') || null
+        this.recoveryHistory = (data || []).filter(job => job.kind === 'backtest_recovery')
+        this.calculationJob = (data || []).find(job => ['backtest_rebuild', 'backtest_recovery'].includes(job.kind)) || null
         if (this.calculationActive) this.startCalculationPolling(this.calculationJob.id, profile)
       } catch (error) {
         if (version === this.calculationRequestVersion) this.calculationPollingError = error?.message || String(error)
@@ -994,10 +1070,11 @@ export default {
         this.$q.notify({ color: 'negative', message: error?.response?.data?.error || error?.message || 'Preview non disponibile' })
       }
     },
-    async openCalculationLog() {
-      if (!this.calculationJob?.id) return
+    async openCalculationLog(jobId = null) {
+      const id = typeof jobId === 'string' ? jobId : this.calculationJob?.id
+      if (!id) return
       try {
-        const { data } = await api.get(`/dyn/sc/calculations/${encodeURIComponent(this.calculationJob.id)}/log`)
+        const { data } = await api.get(`/dyn/sc/calculations/${encodeURIComponent(id)}/log`)
         this.calculationLogText = data.output || ''
         this.calculationLogDialog = true
       } catch (error) {
@@ -1144,12 +1221,22 @@ export default {
         .filter(Boolean)
         .join(' · ')
     },
+    decisionDisplayOrders(decision, settlements, source) {
+      const orders = [...(decision?.orders || [])]
+      if (source !== 'backtest') return orders
+      for (const position of settlements || []) {
+        if (!orders.some(order => order.symbol === position.symbol && order.side === position.side)) {
+          orders.push({ symbol: position.symbol, side: position.side, qty: position.qty, reference_price: position.entry_price, feed_date: position.detail?.feed_date })
+        }
+      }
+      return orders
+    },
     backtestReceiptTitle(settlements) {
-      return 'Backtest — ordini originali'
+      return 'Backtest — ordini registrati'
     },
     backtestOrderSettlement(order, settlements) {
       const symbol = String(order?.symbol || '').toUpperCase()
-      return (settlements || []).find((item) => item.symbol === symbol && item.side === 'buy') || null
+      return (settlements || []).find((item) => item.symbol === symbol && item.side === String(order?.side || 'buy').toLowerCase()) || null
     },
     backtestOrderSettlementText(order, settlements, verification = null) {
       const settled = this.backtestOrderSettlement(order, settlements)
@@ -1165,7 +1252,7 @@ export default {
       const gain = settled.pnl == null || settled.entry_price == null
         ? 'P&L non disponibile: prezzo di esecuzione ingresso non disponibile'
         : `P&L ${settled.pnl >= 0 ? '+' : ''}${this.num(settled.pnl)}${settled.pnl_pct != null ? ` (${this.signedPct(settled.pnl_pct)})` : ''}`
-      return `CHIUSURA · SELL ${settled.symbol} · ${this.qty(settled.qty)} @ ${this.num(settled.exit_price)} · ${this.formatDate(settled.exit_date)} · ${gain}${settled.detail?.exit_price_source === 'manual' ? ` · Manuale${settled.detail?.manual_comment ? ` · Motivo: ${settled.detail.manual_comment}` : ''}` : ''}`
+      return `CHIUSURA · ${settled.side === 'sell' ? 'BUY' : 'SELL'} ${settled.symbol} · ${this.qty(settled.qty)} @ ${this.num(settled.exit_price)} · ${this.formatDate(settled.exit_date)} · ${gain}${settled.detail?.exit_price_source === 'manual' ? ` · Manuale${settled.detail?.manual_comment ? ` · Motivo: ${settled.detail.manual_comment}` : ''}` : ''}`
     },
     alpacaOrderSettlement(order, settlements) {
       const symbol = String(order?.symbol || '').toUpperCase()

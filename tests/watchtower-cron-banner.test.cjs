@@ -49,7 +49,7 @@ test('performance warning identifies different realised dates, including zero re
 })
 
 test('manual closure is on the open Backtest order row', () => {
-  const row = source.match(/<q-item v-for="\(order, index\) in props\.row\.decisions\[source\]\.orders"[\s\S]*?<\/q-item>/)[0]
+  const row = source.match(/<q-item v-for="\(order, index\) in [^"]+"[\s\S]*?<\/q-item>/)[0]
   assert.match(row, /source === 'backtest'.*status === 'pending'/)
   assert.match(row, /label="Chiudi Backtest"/)
   assert.match(row, /openManualClose\(backtestOrderSettlement\(order, props\.row\.settlements\?\.backtest\)\)/)
