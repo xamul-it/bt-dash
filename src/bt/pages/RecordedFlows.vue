@@ -6,12 +6,13 @@
       <q-card-section>
         <div class="row items-center q-col-gutter-md"><div class="col-12 col-md"><div class="text-h6">{{ symbol }} <q-badge color="blue-1" text-color="primary" class="q-ml-sm">{{ index.windows?.length ? `${index.windows.length} finestre salvate` : 'Analisi finestre' }}<q-tooltip>Finestre raggruppate per giorno, sessione di mercato e interruzioni oltre 30 minuti.</q-tooltip></q-badge></div><div class="text-caption text-grey-7">{{ coverageLabel }}</div></div><div class="col-auto"><q-btn flat icon="replay" label="Apri nel replay" :to="{ path: '/Zmq/Replay', query: { symbol } }" /></div><div class="col-auto"><q-btn flat round icon="close" aria-label="Chiudi grafico storico" @click="close" /></div></div>
         <div v-if="index.windows?.length" class="row items-center q-col-gutter-md q-mt-sm">
-          <div class="col-12 col-md-8"><q-select v-model="selectedWindows" :options="windowOptions" :display-value="`${selectedWindows.length} finestre selezionate su ${index.windows?.length || 0}`" label="Finestre da visualizzare" multiple emit-value map-options outlined dense options-dense hint="Spunta o togli la spunta alle finestre da mostrare." @update:model-value="loadOverview">
+          <div class="col-12 col-md-8"><q-select v-model="selectedWindows" :options="windowOptions" :display-value="`${selectedWindows.length} finestre selezionate su ${index.windows?.length || 0}`" label="Finestre da visualizzare" multiple emit-value map-options outlined dense options-dense hint="Spunta o togli la spunta alle finestre da mostrare." @update:model-value="changeWindows">
             <template #option="scope"><q-item v-bind="scope.itemProps"><q-item-section side><q-checkbox :model-value="scope.selected" :aria-label="scope.opt.label" @click.stop="scope.toggleOption(scope.opt)" /></q-item-section><q-item-section><q-item-label>{{ scope.opt.label }}</q-item-label></q-item-section></q-item></template>
           </q-select></div>
           <div class="col-auto"><q-btn flat label="Tutte le finestre" icon="select_all" @click="selectAll" /></div><div class="col-auto"><q-btn flat label="Deseleziona tutte" icon="deselect" :disable="!selectedWindows.length" @click="deselectAll" /></div><div class="col-auto"><q-btn flat label="Solo AH" icon="nights_stay" :disable="!index.windows.some(w => w.session === 'After-hours')" @click="selectAh" /></div><div class="col-auto text-caption">{{ selectedWindows.length }} selezionate su {{ index.windows.length }}</div>
         </div>
         <div v-if="index.state === 'INDEXING' || index.state === 'QUEUED'" class="q-mt-md"><q-linear-progress :value="index.progress || 0" :indeterminate="index.state === 'QUEUED'" color="primary" /><div class="text-caption q-mt-xs">{{ index.state === 'QUEUED' ? 'Analisi in attesa…' : `Analisi dello storico completo · ${Math.round((index.progress || 0) * 100)}%` }} · La pagina resta utilizzabile.</div></div>
+        <q-banner v-if="['INDEXING', 'QUEUED'].includes(index.state) && (chart.bars?.length || chart.rows?.length)" class="bg-blue-1 q-mt-md">Aggiornamento in corso: il grafico mostra le registrazioni dell’ultimo indice disponibile. Le nuove finestre saranno disponibili al termine dell’analisi.</q-banner>
         <q-banner v-if="index.stale" rounded class="bg-amber-1 q-mt-md">Sono stati registrati nuovi dati dopo l’ultima analisi. <q-btn flat dense label="Aggiorna finestre" @click="analyze(true)" /></q-banner>
         <div v-if="index.error" class="text-negative q-mt-sm">{{ index.error }} <q-btn flat dense label="Riprova analisi" @click="analyze(true)" /></div>
         <div class="relative-position q-mt-md"><q-linear-progress v-if="chartLoading" indeterminate color="primary" /><RecordedMarketChart :symbol="symbol" historical :key="symbol" :selection-key="selectedWindows.join(',')" :bars="chart.bars || []" :ticks="chart.rows || []" :start="chart.start" :end="chart.end" :height="460" empty-label="Seleziona una finestra o attendi l’analisi dello storico." @range-change="zoom" @reset-range="loadOverview" /></div>
@@ -38,7 +39,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from 'boot/axios'
 import RecordedMarketChart from '../components/RecordedMarketChart.vue'
-import { latestContinuousWindows, recordingGaps } from '../utils/archiveSelection.mjs'
+import { reconcileArchiveSelection, recordingGaps } from '../utils/archiveSelection.mjs'
 import HistoricalQuoteDownload from '../components/HistoricalQuoteDownload.vue'
 import { useMarketTimeZone } from '../../composables/useMarketTimeZone'
 import { marketTime } from '../utils/marketTimeZone.mjs'
@@ -49,6 +50,7 @@ export default {
     const route = useRoute(), archives = ref([]), search = ref(''), error = ref(''), loading = ref(false), symbol = ref(''), index = ref({}), selectedWindows = ref([]), chart = ref({}), chartLoading = ref(false)
     const deleteOpen = ref(false), deleting = ref(null), confirmation = ref(''), deleteError = ref(''), deletingBusy = ref(false)
     let pollTimer, generation = 0, chartRequest = 0, lastRange = '', disposed = false
+    let selectionInitialized = false, manualSelection = false
     const dateTime = value => marketTime(value, timeZone.value)
     const windowOptions = computed(() => (index.value.windows || []).map(window => ({ value: window.id, label: `${window.date} · ${window.session} · ${dateTime(window.start_ns / 1e6)} → ${dateTime(window.end_ns / 1e6)} · ${window.event_count.toLocaleString('it-IT')} eventi` })))
     const gaps = computed(() => recordingGaps((index.value.windows || []).filter(w => selectedWindows.value.includes(w.id))))
@@ -59,12 +61,12 @@ export default {
     async function readIndex (token) {
       const { data } = await api.get(`/dyn/quote-monitor/archives/${encodeURIComponent(symbol.value)}/index`)
       if (token !== generation || disposed) return
-      const wasReady = !!index.value.windows?.length
       const previousState = index.value.state
-      const previousSelection = selectedWindows.value.slice()
       index.value = data
-      if (data.state === 'READY' && data.windows.length && (!wasReady || previousState !== 'READY')) {
-        selectedWindows.value = !wasReady ? latestContinuousWindows(data.windows) : previousSelection.filter(id => data.windows.some(w => w.id === id))
+      const selection = reconcileArchiveSelection(data, { ids: selectedWindows.value, initialized: selectionInitialized, manual: manualSelection }, previousState)
+      selectionInitialized = selection.initialized
+      if (selection.reload) {
+        selectedWindows.value = selection.ids
         await loadOverview()
       }
       if (['INDEXING', 'QUEUED'].includes(data.state)) pollTimer = setTimeout(() => readIndex(token).catch(failure), 1500)
@@ -72,6 +74,7 @@ export default {
     async function analyze (refresh = false) { try { await api.post(`/dyn/quote-monitor/archives/${encodeURIComponent(symbol.value)}/index`, { refresh }); clearTimeout(pollTimer); await readIndex(generation) } catch (e) { failure(e) } }
     async function open (value) {
       clearTimeout(pollTimer); generation++; chartRequest++; symbol.value = value; index.value = {}; selectedWindows.value = []; chart.value = {}; chartLoading.value = false; error.value = ''; lastRange = ''
+      selectionInitialized = false; manualSelection = false
       try { await readIndex(generation); if (index.value.state === 'MISSING') await analyze() } catch (e) { failure(e) }
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
@@ -98,15 +101,16 @@ export default {
       if (key === lastRange) return
       lastRange = key; fetchChart(requested)
     }
-    function selectAll () { selectedWindows.value = (index.value.windows || []).map(w => w.id); loadOverview() }
-    function deselectAll () { selectedWindows.value = []; loadOverview() }
-    function selectAh () { selectedWindows.value = (index.value.windows || []).filter(w => w.session === 'After-hours').map(w => w.id); loadOverview() }
+    function changeWindows () { manualSelection = true; return loadOverview() }
+    function selectAll () { selectedWindows.value = (index.value.windows || []).map(w => w.id); changeWindows() }
+    function deselectAll () { selectedWindows.value = []; changeWindows() }
+    function selectAh () { selectedWindows.value = (index.value.windows || []).filter(w => w.session === 'After-hours').map(w => w.id); changeWindows() }
     function close () { generation++; chartRequest++; clearTimeout(pollTimer); symbol.value = '' }
     function askDelete (row) { deleting.value = row; confirmation.value = ''; deleteError.value = ''; deleteOpen.value = true }
     async function remove () { deletingBusy.value = true; try { await api.delete(`/dyn/quote-monitor/archives/${encodeURIComponent(deleting.value.symbol)}`, { data: { confirm_symbol: confirmation.value, version: deleting.value.version } }); if (symbol.value === deleting.value.symbol) close(); deleteOpen.value = false; await load() } catch (e) { deleteError.value = e.response?.data?.error || e.message } finally { deletingBusy.value = false } }
     onMounted(async () => { await load(); if (route.query.symbol) open(String(route.query.symbol)) })
     onUnmounted(() => { disposed = true; generation++; chartRequest++; clearTimeout(pollTimer) })
-    return { archives, search, error, loading, symbol, index, selectedWindows, windowOptions, gaps, coverageLabel, chart, chartLoading, columns, dateTime, load, open, close, analyze, loadOverview, zoom, selectAll, deselectAll, selectAh, deleteOpen, deleting, confirmation, deleteError, deletingBusy, askDelete, remove }
+    return { archives, search, error, loading, symbol, index, selectedWindows, windowOptions, gaps, coverageLabel, chart, chartLoading, columns, dateTime, load, open, close, analyze, loadOverview, changeWindows, zoom, selectAll, deselectAll, selectAh, deleteOpen, deleting, confirmation, deleteError, deletingBusy, askDelete, remove }
   }
 }
 </script>

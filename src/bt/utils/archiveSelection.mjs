@@ -12,3 +12,16 @@ export function recordingGaps (windows) {
   return ordered.slice(1).flatMap((window, i) => window.start_ns - ordered[i].end_ns > 1800e9
     ? [{ from: ordered[i].end_ns / 1e6, to: window.start_ns / 1e6 }] : [])
 }
+
+// Published index windows remain readable while a replacement is being built.
+export function reconcileArchiveSelection(index, selection, previousState) {
+  const windows = index.windows || []
+  const completed = index.state === 'READY' && previousState !== 'READY'
+  if (!windows.length || (selection.initialized && !completed)) return { ...selection, reload: false }
+  return {
+    ids: selection.manual ? selection.ids.filter(id => windows.some(window => window.id === id)) : latestContinuousWindows(windows),
+    initialized: true,
+    manual: selection.manual,
+    reload: true
+  }
+}
