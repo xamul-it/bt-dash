@@ -14,7 +14,7 @@
       <q-btn outline dense icon="chevron_right" aria-label="Periodo successivo" @click="navigate('next')" />
       <q-btn flat dense label="Tutto il periodo" @click="reset" />
     </div>
-    <div class="text-caption text-grey-7 q-mb-sm">Punto viola: eseguito Alpaca · Punto verde: trade del backtest selezionato · PMC: posizione attuale</div>
+    <div class="text-caption text-grey-7 q-mb-sm">Punto viola: eseguito Alpaca, acquisto o vendita, al suo prezzo effettivo · Punto verde: trade del backtest selezionato · PMC: prezzo medio della posizione attuale. Direzione e dettagli degli eseguiti nella tabella sotto il grafico.</div>
     <OpenPositionChart :symbol="symbol" historical :start="start" :end="end">
       <template #default="{ positions, fills, fillsNote }">
         <div v-if="mode !== 'ticks'" class="q-mb-md">

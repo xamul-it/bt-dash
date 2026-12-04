@@ -2,7 +2,7 @@
   <div class="live-chart">
     <div class="row items-center q-gutter-xs q-mb-sm">
       <q-chip v-for="item in legend" :key="item.key" clickable :outline="!visibility[item.key]" :color="visibility[item.key] ? item.color : 'grey-3'" :text-color="visibility[item.key] ? 'white' : 'grey-8'" @click="visibility[item.key] = !visibility[item.key]">{{ item.label }}</q-chip>
-      <span class="text-caption text-grey-7 q-ml-auto">Ultimi 60 secondi · Europe/Rome</span>
+      <span class="text-caption text-grey-7 q-ml-auto">Ultimi 60 secondi · {{ timeZone }}</span>
     </div>
     <div v-if="quoteLabel" class="text-caption q-mb-sm" :class="plot.staleQuote ? 'text-orange-9' : 'text-grey-7'">{{ quoteLabel }}<span v-if="plot.staleQuote"> · ultima quota fuori dalla finestra, linea tratteggiata</span></div>
     <div v-if="positions.length" class="text-caption text-purple q-mb-sm" aria-label="Posizioni aperte sul grafico">
@@ -36,8 +36,9 @@
 <script>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { liveTickPlot } from '../utils/marketFlow.mjs'
+import { marketTime } from '../utils/marketTimeZone.mjs'
 export default {
-  props: { rows: { type: Array, default: () => [] }, now: { type: Number, required: true }, positions: { type: Array, default: () => [] }, provisional: { type: Object, default: null }, latestQuote: { type: Object, default: null } },
+  props: { rows: { type: Array, default: () => [] }, now: { type: Number, required: true }, timeZone: { type: String, default: () => Intl.DateTimeFormat().resolvedOptions().timeZone }, positions: { type: Array, default: () => [] }, provisional: { type: Object, default: null }, latestQuote: { type: Object, default: null } },
   setup (props) {
     const visibility = reactive({ bid: true, ask: true, trades: true, bars: true, provisional: true })
     const plotElement = ref(null), markerRadius = ref({ x: 2.5, y: 2.5 })
@@ -63,8 +64,8 @@ export default {
       const high = plot.value.levels[0].price, low = plot.value.levels[4].price
       return props.positions.map(p => Number(p.avg_entry_price)).filter(p => p >= low && p <= high).map(p => 20 + (high - p) / (high - low) * 350)
     })
-    const time = stamp => new Date(stamp).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour12: false })
-    const minute = stamp => new Date(stamp).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hour12: false })
+    const time = stamp => marketTime(stamp, props.timeZone, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    const minute = stamp => marketTime(stamp, props.timeZone, { hour: '2-digit', minute: '2-digit' })
     const price = value => Number(value).toLocaleString('it-IT', { maximumFractionDigits: 5 })
     return { visibility, legend, plot, positionLines, plotElement, markerRadius, quoteLabel, time, minute, price }
   }
