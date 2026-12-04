@@ -2,17 +2,29 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const utils = import('../src/bt/utils/portfolioDashboard.mjs')
 
-test('open P&L uses timestamped SIP trades and does not trust stale broker valuations', async () => {
+test('open P&L uses Alpaca position valuations even when SIP trades have the opposite sign', async () => {
   const { positionPnl, portfolioOpenPnl } = await utils
-  const long = { side: 'long', qty: '10', avg_entry_price: '90', market_trade_price: '100', market_trade_at: '2026-11-14T00:59:00Z', unrealized_pl: '0' }
-  const short = { side: 'short', qty: '-2', avg_entry_price: '100', market_trade_price: '90', market_trade_at: '2026-11-14T00:59:00Z' }
-  assert.equal(positionPnl(long), 100)
-  assert.equal(positionPnl(short), 20)
-  assert.equal(portfolioOpenPnl([long, short]), 120)
+  const long = { side: 'long', qty: '10', avg_entry_price: '90', current_price: '80', market_trade_price: '100', market_trade_at: '2026-11-14T00:59:00Z', unrealized_pl: '-100' }
+  const short = { side: 'short', qty: '-2', avg_entry_price: '100', current_price: '105', market_trade_price: '90', market_trade_at: '2026-11-14T00:59:00Z', unrealized_pl: '-10' }
+  assert.equal(positionPnl(long), -100)
+  assert.equal(positionPnl(short), -10)
+  assert.equal(portfolioOpenPnl([long, short]), -110)
   assert.equal(portfolioOpenPnl([]), 0)
-  assert.equal(portfolioOpenPnl([long, { ...short, market_trade_price: null }]), null)
-  assert.equal(positionPnl({ ...long, market_trade_at: null }), null)
-  assert.equal(positionPnl({ ...long, side: null }), null)
+  assert.equal(portfolioOpenPnl([long, { ...short, market_trade_price: null }]), -110)
+  assert.equal(positionPnl({ ...long, market_trade_at: null }), -100)
+  assert.equal(positionPnl({ ...long, unrealized_pl: '0' }), 0)
+  assert.equal(positionPnl({ ...long, unrealized_pl: '12.25' }), 12.25)
+})
+
+test('missing broker P&L stays unavailable instead of using SIP or recalculating it', async () => {
+  const { positionPnl, portfolioOpenPnl } = await utils
+  const position = { side: 'long', qty: '10', avg_entry_price: '90', current_price: '100', market_trade_price: '100', market_trade_at: '2026-11-14T00:59:00Z' }
+  for (const value of [undefined, null, '', '  ', 'invalid', Infinity, NaN]) {
+    const missing = { ...position, unrealized_pl: value }
+    assert.equal(positionPnl(missing), null)
+    assert.equal(portfolioOpenPnl([{ unrealized_pl: '50' }, missing]), null)
+  }
+  assert.equal(positionPnl({ unrealized_pl: -12.25 }), -12.25)
 })
 
 test('equity skips missing values, sorts and deduplicates actual samples', async () => {

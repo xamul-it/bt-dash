@@ -1,8 +1,8 @@
 export function positionPnl(position = {}) {
-  const numeric = value => value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value)
-  const qty = numeric(position.qty), entry = numeric(position.avg_entry_price), current = numeric(position.market_trade_price)
-  if (qty == null || entry == null || current == null || current <= 0 || !position.market_trade_at || !['long', 'short'].includes(position.side)) return null
-  return Math.abs(qty) * (current - entry) * (position.side === 'short' ? -1 : 1)
+  const value = position.unrealized_pl
+  if (!['number', 'string'].includes(typeof value) || (typeof value === 'string' && !value.trim())) return null
+  const pnl = Number(value)
+  return Number.isFinite(pnl) ? pnl : null
 }
 
 export function portfolioOpenPnl(positions = []) {
