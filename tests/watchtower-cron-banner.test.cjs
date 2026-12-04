@@ -66,3 +66,10 @@ test('manual cancellation excludes the order from the day return and shows its r
   assert.match(source, /label="Motivo della forzatura \*"/)
   assert.match(source, /label="Motivo dell'annullamento \*"/)
 })
+
+ test('performance warning shows only the first differing window', () => {
+  const banner = source.match(/<q-banner v-if="differentComparisonDays.length"[\s\S]*?<\/q-banner>/)[0]
+  assert.match(banner, /differentComparisonDays\[0\]\.days/)
+  assert.match(banner, /Da questa finestra in poi/)
+  assert.doesNotMatch(banner, /v-for=/)
+})

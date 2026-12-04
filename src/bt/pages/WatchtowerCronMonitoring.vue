@@ -209,8 +209,8 @@
             <div class="text-body1">Baseline Backtrader storica confrontata con i risultati Backtest recenti della riconciliazione giornaliera.</div>
             <q-banner v-if="differentComparisonDays.length" dense class="bg-orange-1 text-dark q-mt-sm">
               Le finestre Backtest e Alpaca non contengono sempre le stesse giornate: i valori delle due tabelle non sono direttamente confrontabili.
-              <div v-for="item in differentComparisonDays" :key="item.days" class="text-caption">
-                {{ item.days }} giornate: solo Backtest {{ item.backtestOnly.join(', ') || 'nessuna' }}; solo Alpaca {{ item.alpacaOnly.join(', ') || 'nessuna' }}.
+              <div class="text-caption">
+                {{ differentComparisonDays[0].days }} giornate: solo Backtest {{ differentComparisonDays[0].backtestOnly.join(', ') || 'nessuna' }}; solo Alpaca {{ differentComparisonDays[0].alpacaOnly.join(', ') || 'nessuna' }}. Da questa finestra in poi il confronto tra le due tabelle non è affidabile.
               </div>
             </q-banner>
             <BaselineComparison :selected-baseline="selectedBaseline" :windows="comparisonWindows"

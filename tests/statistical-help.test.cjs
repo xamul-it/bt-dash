@@ -6,7 +6,7 @@ const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
 const definitions = new Function(read('src/bt/utils/statisticalIndicatorHelp.js').replace('export default', 'return'))()
 const script = read('src/bt/components/BaselineComparison.vue').match(/<script>([\s\S]*?)<\/script>/)[1]
   .replace(/^import .*$/gm, '').replace('export default', 'return')
-const component = new Function('HistoricalCoherence', 'BalancePersistence', 'StatisticalHelp', 'compatibilityMethods', 'returnColor', script)({}, {}, {}, {}, () => '')
+const component = new Function('HistoricalCoherence', 'BalancePersistence', 'StatisticalHelp', 'ComparisonInfo', 'compatibilityMethods', 'returnColor', script)({}, {}, {}, {}, {}, () => '')
 const ongoing = windows => component.computed.ongoingSequence.call({ windows })
 const window = value => ({ comparison: { recent: { balance_persistence: value } } })
 

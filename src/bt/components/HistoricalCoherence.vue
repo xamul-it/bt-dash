@@ -1,14 +1,16 @@
 <template>
   <div class="historical-coherence">
-    <q-badge :color="state.color" :label="state.label" tabindex="0" :aria-label="description">
-      <q-tooltip max-width="420px">{{ description }}</q-tooltip>
-    </q-badge>
+    <ComparisonInfo :text="description" :label="`Dettaglio: ${state.label}`">
+      <q-badge :color="state.color" :label="state.label" />
+    </ComparisonInfo>
     <div v-if="available" class="text-caption text-grey-7 q-mt-xs">{{ value.tail_blocks }} / {{ value.historical_blocks }} periodi</div>
   </div>
 </template>
 <script>
+import ComparisonInfo from './ComparisonInfo.vue'
 export default {
   name: 'HistoricalCoherence',
+  components: { ComparisonInfo },
   props: {
     value: { type: Object, default: null },
     comparisonKind: { type: String, default: 'continuous' },

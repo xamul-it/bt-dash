@@ -3,8 +3,8 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const source = fs.readFileSync(path.join(__dirname, '../src/bt/components/HistoricalCoherence.vue'), 'utf8')
-const script = source.match(/<script>([\s\S]*?)<\/script>/)[1].replace('export default', 'return')
-const component = new Function(script)()
+const script = source.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '').replace('export default', 'return')
+const component = new Function('ComparisonInfo', script)({})
 function context(value, comparisonKind = 'continuous') {
   const ctx = { value, comparisonKind, unavailableReason: component.props.unavailableReason.default }
   for (const [name, getter] of Object.entries(component.computed)) {

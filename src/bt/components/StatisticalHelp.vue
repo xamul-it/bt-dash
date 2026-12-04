@@ -45,7 +45,7 @@ export default {
   width: 560px;
   overflow: auto;
   white-space: normal;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.5;
   padding: 14px;
 }

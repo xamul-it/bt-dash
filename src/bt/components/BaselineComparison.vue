@@ -6,14 +6,14 @@
           <tr>
             <th></th>
             <th>Baseline
-              <q-icon v-if="referenceExcludedDays.length" name="warning" size="14px" color="warning" tabindex="0" aria-label="Giornate escluse dalla baseline">
-                <q-tooltip>{{ referenceExcludedDays.length }} giornate aperte o senza trade conclusi escluse dal riferimento storico.</q-tooltip>
-              </q-icon><div class="text-caption text-grey-7">{{ dateRange(selectedBaseline) }}</div></th>
+              <ComparisonInfo v-if="referenceExcludedDays.length" label="Giornate escluse dalla baseline" :text="`${referenceExcludedDays.length} giornate aperte o senza trade conclusi escluse dal riferimento storico.`">
+                <q-icon name="warning" size="18px" color="warning" />
+              </ComparisonInfo><div class="text-caption text-grey-7">{{ dateRange(selectedBaseline) }}</div></th>
             <th v-for="window in windows" :key="window.days">
               {{ window.comparison?.recent?.effective_day_count !== undefined ? `Ultime ${window.days} giornate valide` : `Ultimi ${window.days} giorni` }}
-              <q-icon v-if="window.comparison?.recent?.excluded_days?.length" name="warning" size="14px" color="warning" tabindex="0" aria-label="Giornate escluse dal calcolo">
-                <q-tooltip>{{ exclusionsText(window.comparison.recent) }}</q-tooltip>
-              </q-icon>
+              <ComparisonInfo v-if="window.comparison?.recent?.excluded_days?.length" label="Giornate escluse dal calcolo" :text="exclusionsText(window.comparison.recent)">
+                <q-icon name="warning" size="18px" color="warning" />
+              </ComparisonInfo>
               <div class="text-caption text-grey-7">{{ dateRange(window.comparison?.recent) }}</div>
             </th>
           </tr>
@@ -24,9 +24,7 @@
           <tr><td>Gain medio/trade</td><td :class="returnColor(selectedBaseline?.metrics?.mean)">{{ pctSigned(selectedBaseline?.metrics?.mean) }}</td><td v-for="window in windows" :key="`trade-gain-${window.days}`" :class="returnColor(window.comparison?.recent?.metrics?.mean)">{{ pctSigned(window.comparison?.recent?.metrics?.mean) }}</td></tr>
           <tr><td>Gain medio/giorno</td><td :class="returnColor(selectedBaseline?.metrics?.average_daily_return_pct)">{{ pctSigned(selectedBaseline?.metrics?.average_daily_return_pct) }}</td><td v-for="window in windows" :key="`day-gain-${window.days}`" :class="returnColor(window.comparison?.recent?.metrics?.average_daily_return_pct)">{{ pctSigned(window.comparison?.recent?.metrics?.average_daily_return_pct) }}</td></tr>
           <tr><td>Compatibilità statistica <StatisticalHelp indicator="compatibility" /></td><td>—</td><td v-for="window in windows" :key="`compatibility-${window.days}`">
-            <span :class="compatibilityColor(window.comparison)">{{ compatibilityLabel(window.comparison) }}
-              <q-tooltip>{{ compatibilityDirectionText(window.comparison) }}</q-tooltip>
-            </span>
+            <ComparisonInfo :class="compatibilityColor(window.comparison)" :text="compatibilityDirectionText(window.comparison)" label="Dettaglio compatibilità statistica">{{ compatibilityLabel(window.comparison) }}</ComparisonInfo>
           </td></tr>
           <tr>
             <td>Coerenza storica della serie <StatisticalHelp indicator="continuous" /><div class="text-caption text-grey-7">Esplorativa · {{ dailySeriesLabel }}</div></td>
@@ -73,9 +71,10 @@ import compatibilityMethods from '../utils/baselineCompatibility'
 import HistoricalCoherence from './HistoricalCoherence.vue'
 import BalancePersistence from './BalancePersistence.vue'
 import StatisticalHelp from './StatisticalHelp.vue'
+import ComparisonInfo from './ComparisonInfo.vue'
 export default {
   name: 'BaselineComparison',
-  components: { HistoricalCoherence, BalancePersistence, StatisticalHelp },
+  components: { HistoricalCoherence, BalancePersistence, StatisticalHelp, ComparisonInfo },
   props: {
     selectedBaseline: { type: Object, default: null },
     windows: { type: Array, default: () => [] },
