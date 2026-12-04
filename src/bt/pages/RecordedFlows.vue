@@ -40,16 +40,19 @@ import { api } from 'boot/axios'
 import RecordedMarketChart from '../components/RecordedMarketChart.vue'
 import { latestContinuousWindows, recordingGaps } from '../utils/archiveSelection.mjs'
 import HistoricalQuoteDownload from '../components/HistoricalQuoteDownload.vue'
+import { useMarketTimeZone } from '../../composables/useMarketTimeZone'
+import { marketTime } from '../utils/marketTimeZone.mjs'
 export default {
   components: { RecordedMarketChart, HistoricalQuoteDownload },
   setup () {
+    const { timeZone } = useMarketTimeZone()
     const route = useRoute(), archives = ref([]), search = ref(''), error = ref(''), loading = ref(false), symbol = ref(''), index = ref({}), selectedWindows = ref([]), chart = ref({}), chartLoading = ref(false)
     const deleteOpen = ref(false), deleting = ref(null), confirmation = ref(''), deleteError = ref(''), deletingBusy = ref(false)
     let pollTimer, generation = 0, chartRequest = 0, lastRange = '', disposed = false
-    const dateTime = value => new Date(value).toLocaleString('it-IT', { timeZone: 'Europe/Rome' })
+    const dateTime = value => marketTime(value, timeZone.value)
     const windowOptions = computed(() => (index.value.windows || []).map(window => ({ value: window.id, label: `${window.date} · ${window.session} · ${dateTime(window.start_ns / 1e6)} → ${dateTime(window.end_ns / 1e6)} · ${window.event_count.toLocaleString('it-IT')} eventi` })))
     const gaps = computed(() => recordingGaps((index.value.windows || []).filter(w => selectedWindows.value.includes(w.id))))
-    const coverageLabel = computed(() => { const windows = index.value.windows || []; return windows.length ? `${dateTime(windows[0].start_ns / 1e6)} → ${dateTime(windows.at(-1).end_ns / 1e6)} · Orari Roma` : 'Preparazione delle finestre temporali' })
+    const coverageLabel = computed(() => { const windows = index.value.windows || []; return windows.length ? `${dateTime(windows[0].start_ns / 1e6)} → ${dateTime(windows.at(-1).end_ns / 1e6)} · Orari ${timeZone.value}` : 'Preparazione delle finestre temporali' })
     const columns = [{ name: 'symbol', label: 'Simbolo', field: 'symbol', align: 'left', sortable: true }, { name: 'bytes', label: 'Dimensione', field: 'bytes', format: value => `${(value / 1000000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} MB`, sortable: true }, { name: 'modified_at', label: 'Ultima registrazione', field: 'modified_at', format: value => dateTime(value * 1000), sortable: true }, { name: 'actions', label: 'Azioni', field: 'symbol' }]
     const failure = e => { error.value = e.response?.data?.error || e.message }
     async function load () { loading.value = true; try { archives.value = (await api.get('/dyn/quote-monitor/archives')).data.rows } catch (e) { failure(e) } finally { loading.value = false } }

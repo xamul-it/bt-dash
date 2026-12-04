@@ -29,3 +29,25 @@ test('chart filters out-of-sequence trades when conditions are available', async
   ])
   assert.deepEqual(data.trades.map(row => row.value), [100, 101])
 })
+
+test('execution points retain the historical fill price and direction independently of current position cost', async () => {
+  const { executionSeriesData, executionSide } = await import('../src/bt/utils/marketChart.mjs')
+  const buy = { id: 'buy', timestamp: '2026-11-11T21:00:01.390Z', side: 'buy', price: 811.3, qty: 8, symbol: 'MU' }
+  const sell = { id: 'sell', timestamp: '2026-11-12T14:30:01Z', side: 'sell', price: 820.1, qty: 8, symbol: 'MU' }
+  const points = executionSeriesData([sell, buy, { ...buy, source: 'simulation', price: 761.1 }, { ...buy, price: null }])
+  assert.deepEqual(points.map(p => p.value), [811.3, 820.1])
+  assert.equal(points[0].customValues.fills[0], buy)
+  assert.equal(executionSide(points[0].customValues.fills[0].side), 'Acquisto')
+  assert.equal(executionSide(points[1].customValues.fills[0].side), 'Vendita')
+  assert.equal(executionSeriesData([{ ...buy, source: 'simulation', price: 761.1 }], true)[0].value, 761.1)
+})
+
+test('execution tooltip targets the plotted fill coordinates rather than the candle or the current cost', async () => {
+  const { executionSeriesData, executionHit } = await import('../src/bt/utils/marketChart.mjs')
+  const data = executionSeriesData([{ timestamp: '2026-11-11T21:00:01.390Z', side: 'buy', price: 811.3 }])
+  const x = () => 100, y = value => 900 - value
+  assert.equal(executionHit({ x: 101, y: 89 }, data, x, y), data[0])
+  assert.equal(executionHit({ x: 100, y: y(761.1) }, data, x, y), null)
+  assert.equal(executionHit({ x: 100, y: 89 }, data, () => null, y), null)
+  assert.equal(executionHit(null, data, x, y), null)
+})
