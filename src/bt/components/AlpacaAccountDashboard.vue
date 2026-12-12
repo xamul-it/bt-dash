@@ -22,6 +22,10 @@
     <q-banner v-for="(message, index) in errors" :key="index" class="bg-red-1 text-red-10 q-mb-sm">{{ message }}</q-banner>
     <q-banner v-if="!contextsLoading && !contexts.length && !errors.length" class="bg-blue-1 q-mb-md">Nessun conto Alpaca attivo registrato.</q-banner>
     <template v-if="selectedContext">
+      <q-banner v-if="closedReference" class="bg-blue-1 q-mb-md">
+        Mercato chiuso · equity dell'ultimo campione visibile: {{ money(closedReference.equity) }} · {{ dateTime(closedReference.timestamp) }} (New York).
+        Le posizioni e il P&amp;L aperto riportano i valori correnti Alpaca: non è disponibile una fotografia delle posizioni allo stesso orario.
+      </q-banner>
       <div class="row q-col-gutter-sm q-mb-md">
         <div v-for="metric in metrics" :key="metric.label" class="col-6 col-md-3">
           <q-card flat bordered><q-card-section>
@@ -133,7 +137,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { api } from 'boot/axios'
 import PortfolioEquityChart from './PortfolioEquityChart.vue'
-import { standardPortfolioPoints } from '../utils/portfolioSessions.mjs'
+import { standardPortfolioPoints, closedMarketEquity } from '../utils/portfolioSessions.mjs'
 import { positionPnl, portfolioOpenPnl, normalizedPerformance, periodIndicators, periodBounds, historyWindows, archivedHistoryWindows, defaultPortfolioContext, loadHistoryWindows, horizonDays, validTimeframes, validPeriods, TIMEFRAME_LIMITS, symbolLegend, positionCycles, openingPositions } from '../utils/portfolioDashboard.mjs'
 
 export default {
@@ -156,6 +160,7 @@ export default {
     const money = value => number(value) == null ? '—' : new Intl.NumberFormat('it-IT', { style: 'currency', currency: currency.value }).format(Number(value))
     const dateTime = value => !value || !Number.isFinite(Date.parse(value)) ? '—' : new Intl.DateTimeFormat('it-IT', { timeZone: 'America/New_York', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(value))
     const loadedTimeframe = ref('5Min')
+    const closedReference = ref(null)
     const performance = computed(() => normalizedPerformance(points.value, capitalActivities.value, capitalComplete.value, loadedTimeframe.value))
     const stats = computed(() => periodIndicators(performance.value.points, loadedTimeframe.value))
     const periodOptions = computed(() => validPeriods(timeframe.value))
@@ -248,7 +253,7 @@ export default {
     const reset = () => {
       cycleVersion++; cycleController?.abort(); cycleStatus.value = 'idle'; cycleError.value = ''; openingQuantities.value = {}; loadedBounds = null
       account.value = {}; positions.value = []; points.value = []; orders.value = []; fills.value = []; capitalActivities.value = []; capitalComplete.value = false
-      errors.value = []; updatedAt.value = ''; appliedLabel.value = ''; historyCache.value = {}; activitiesCache.value = {}; tradingCalendar.value = {}; calendarWarning.value = ''
+      errors.value = []; updatedAt.value = ''; appliedLabel.value = ''; historyCache.value = {}; activitiesCache.value = {}; tradingCalendar.value = {}; calendarWarning.value = ''; closedReference.value = null
       ordersTruncated.value = false; fillsTruncated.value = false; selectedOrder.value = null
     }
     const loadAll = async () => {
@@ -297,6 +302,7 @@ export default {
       } else calendarWarning.value = 'Calendario di trading non disponibile: sessioni non indicate.'
       if (portfolio) { account.value = portfolio.account || {}; positions.value = portfolio.positions || [] }
       if (history) { points.value = session.value === 'standard' ? standardPortfolioPoints(history.points || [], history.timeframe || tf, calendar || {}) : (history.points || []); historyCache.value = history.cache || {} }
+      closedReference.value = closedMarketEquity(points.value, history?.timeframe || tf, session.value, calendar || {}, now.getTime() / 1000, bounds)
       const merged = new Map((historical?.orders || []).map(row => [row.id, { ...row, _open: !['filled', 'canceled', 'expired', 'rejected', 'replaced', 'stopped'].includes(row.status) }]))
       for (const row of open?.orders || []) merged.set(row.id, { ...row, _open: true })
       orders.value = [...merged.values()]
@@ -338,7 +344,7 @@ export default {
     onBeforeUnmount(() => clearTimeout(filterTimer))
     const sessionOptions = [{ label: 'Standard · include overnight', value: 'standard' }, { label: 'Regolare', value: 'market_hours' }, { label: 'Premarket + after-hours', value: 'extended_hours' }, { label: 'Continua · include chiusure', value: 'continuous' }]
     const orderStatusOptions = [{ label: 'Tutti', value: 'all' }, { label: 'Aperti', value: 'open' }, { label: 'Chiusi', value: 'closed' }]
-    return { contexts, selectedContext, contextsLoading, loading, errors, updatedAt, context, contextOptions, currency, money, dateTime, metrics, periodMetrics, loadedTimeframe, selectedSymbols, symbolOptions, symbolsLegend, selectedFills, orders, openingQuantities, cycleStatus, cycleError, cycleFillColumns, validRange, timeframeGuide, filterMessage, tradingCalendar, calendarWarning,
+    return { contexts, selectedContext, contextsLoading, loading, errors, updatedAt, context, contextOptions, currency, money, dateTime, metrics, periodMetrics, loadedTimeframe, selectedSymbols, symbolOptions, symbolsLegend, selectedFills, orders, openingQuantities, cycleStatus, cycleError, cycleFillColumns, validRange, timeframeGuide, filterMessage, tradingCalendar, calendarWarning, closedReference,
       performance, chartMode, period, timeframe, session, start, end, periodOptions, timeframeOptions, sessionOptions, logarithmic, points, historyCache, activitiesCache, appliedLabel,
       positions, positionColumns, tab, search, visibleOrders, orderColumns, orderStatus, orderStatusOptions, ordersTruncated, fills, fillColumns, fillsTruncated,
       analysisRows, analysisColumns, selectedOrder, orderEvents, orderFills, loadAll, changeContext }

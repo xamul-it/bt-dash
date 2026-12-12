@@ -23,11 +23,11 @@ export function portfolioSession(time, calendar = {}) {
   }
   // Overnight belongs to the following trading day. Its start is always
   // 20:00 New York, even when the preceding day closed early.
-  if (day && time < day.pm && time >= day.pm - 8 * 3600) return 'OH'
+  if (day && time < day.pm && time >= day.pm - 8 * 3600) return 'ON'
   const tomorrow = nextDay(date)
   if (!calendar.covered_months?.includes(tomorrow.slice(0, 7))) return 'UNKNOWN'
   const next = calendar.days?.[tomorrow]
-  if (next && time >= next.pm - 8 * 3600 && time < next.pm) return 'OH'
+  if (next && time >= next.pm - 8 * 3600 && time < next.pm) return 'ON'
   return 'C'
 }
 
@@ -37,6 +37,16 @@ export function standardPortfolioPoints(points, timeframe, calendar = {}) {
     const time = typeof point.timestamp === 'number' ? point.timestamp : Date.parse(point.timestamp) / 1000
     return !Number.isFinite(time) || portfolioSession(time, calendar) !== 'C'
   })
+}
+
+export function closedMarketEquity(points, timeframe, session, calendar, now, bounds) {
+  if (session !== 'standard' || !/^(\d+)(Min|H)$/i.test(timeframe || '') ||
+      !bounds || Date.parse(bounds.until) < now * 1000 || Date.parse(bounds.after) > now * 1000 ||
+      portfolioSession(now, calendar) !== 'C') return null
+  const valid = points.filter(point => Number.isFinite(Date.parse(point.timestamp)) &&
+    Date.parse(point.timestamp) <= now * 1000 && point.equity != null && point.equity !== '' &&
+    Number.isFinite(Number(point.equity)))
+  return valid.reduce((latest, point) => !latest || Date.parse(point.timestamp) > Date.parse(latest.timestamp) ? point : latest, null)
 }
 
 export function sessionBoundaries(series, timeframe, calendar = {}) {
@@ -69,7 +79,7 @@ export function sessionShading(series, timeframe, calendar = {}) {
 }
 
 export function sessionLines(chart, boundaries, labels = false, sessions = []) {
-  const colors = { PM: 'rgba(234, 179, 8, 0.045)', AH: 'rgba(139, 92, 246, 0.045)', OH: 'rgba(59, 130, 246, 0.06)', C: 'rgba(100, 116, 139, 0.07)' }
+  const colors = { PM: 'rgba(234, 179, 8, 0.045)', AH: 'rgba(139, 92, 246, 0.045)', ON: 'rgba(59, 130, 246, 0.06)', C: 'rgba(100, 116, 139, 0.07)' }
   const view = {
     zOrder: () => 'bottom',
     renderer: () => ({

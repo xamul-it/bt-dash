@@ -49,10 +49,10 @@ test('compressed overnight gap shows the next session start', async () => {
 test('overnight follows the next trading day, including Sunday and holidays', async () => {
   const { sessionShading, sessionBoundaries, standardPortfolioPoints } = await sessions
   const samples = points('2026-07-19T23:55Z', '2026-07-20T00:00Z', '2026-07-20T07:55Z', '2026-07-20T08:00Z')
-  assert.deepEqual(sessionShading(samples, '5Min', calendar), ['C', 'OH', 'OH', 'PM'])
-  assert.deepEqual(sessionBoundaries(samples.slice(0, 2), '5Min', calendar), [{ logical: 1, label: 'OH' }])
+  assert.deepEqual(sessionShading(samples, '5Min', calendar), ['C', 'ON', 'ON', 'PM'])
+  assert.deepEqual(sessionBoundaries(samples.slice(0, 2), '5Min', calendar), [{ logical: 1, label: 'ON' }])
   assert.equal(standardPortfolioPoints(samples.map(p => ({ timestamp: new Date(p.time * 1000).toISOString() })), '5Min', calendar).length, 3)
-  assert.deepEqual(sessionShading(points('2026-11-26T01:00Z', '2026-11-27T01:00Z'), '5Min', calendar), ['C', 'OH'])
+  assert.deepEqual(sessionShading(points('2026-11-26T01:00Z', '2026-11-27T01:00Z'), '5Min', calendar), ['C', 'ON'])
 })
 
 test('unknown calendar preserves standard samples and daily data is untouched', async () => {
@@ -60,4 +60,17 @@ test('unknown calendar preserves standard samples and daily data is untouched', 
   const samples = [{ timestamp: '2026-10-05T12:00:00Z' }]
   assert.deepEqual(standardPortfolioPoints(samples, '5Min', calendar), samples)
   assert.deepEqual(standardPortfolioPoints(samples, '1D', calendar), samples)
+})
+
+test('closed reference uses the last visible equity only for a current standard intraday view', async () => {
+  const { closedMarketEquity } = await sessions
+  const now = seconds('2026-07-18T12:00Z')
+  const bounds = { after: '2026-07-14T00:00Z', until: '2026-07-18T12:00Z' }
+  const samples = [{ timestamp: '2026-07-14T23:50Z', equity: 120 }, { timestamp: '2026-07-14T23:55Z', equity: 125 }]
+  assert.equal(closedMarketEquity(samples, '5Min', 'standard', calendar, now, bounds), samples[1])
+  assert.equal(closedMarketEquity(samples, '5Min', 'continuous', calendar, now, bounds), null)
+  assert.equal(closedMarketEquity(samples, '1D', 'standard', calendar, now, bounds), null)
+  assert.equal(closedMarketEquity(samples, '5Min', 'standard', {}, now, bounds), null)
+  assert.equal(closedMarketEquity(samples, '5Min', 'standard', calendar, now, { ...bounds, until: '2026-07-17T00:00Z' }), null)
+  assert.equal(closedMarketEquity(samples, '5Min', 'standard', calendar, seconds('2026-07-14T23:55Z'), bounds), null)
 })
