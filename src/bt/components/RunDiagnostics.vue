@@ -36,6 +36,14 @@
           <DailyReconciliationTable :rows="data.rows" :expanded="expanded" @toggle="toggle">
             <template #detail="{ row }">
               <div class="q-pa-sm">
+                <div class="q-mb-sm">
+                  <b>Decisioni e motivazioni</b>
+                  <div v-if="!row.decisions?.length" class="text-caption text-grey-7">Decisione non comunicata dalla strategia per questa data.</div>
+                  <div v-for="(decision, index) in row.decisions || []" :key="index" class="text-caption">
+                    {{ decision.category }} · {{ decision.outcome }}<template v-if="decision.signal_date"> · segnale {{ decision.signal_date }}</template>
+                    <div v-for="(reason, reasonIndex) in decision.reasons" :key="reasonIndex">{{ reason.detail || reason.code }} ({{ reason.code }})</div>
+                  </div>
+                </div>
                 <div v-for="group in [{ key: 'opened', label: 'Aperture' }, { key: 'closed', label: 'Chiusure' }]" :key="group.key" class="q-mb-sm">
                   <b>{{ group.label }}</b>
                   <div v-if="!row[group.key].length" class="text-caption text-grey-7">Nessun movimento nei trade registrati.</div>
