@@ -49,6 +49,29 @@ export function closedMarketEquity(points, timeframe, session, calendar, now, bo
   return valid.reduce((latest, point) => !latest || Date.parse(point.timestamp) > Date.parse(latest.timestamp) ? point : latest, null)
 }
 
+// The broker can reset its position marks to the regular close in C. Only
+// estimate from trades belonging to the most recent completed AH session.
+export function closedMarketPositionPnl(positions, calendar, now) {
+  if (portfolioSession(now, calendar) !== 'C') return { status: 'inactive' }
+  const days = Object.values(calendar.days || {}).filter(day => Number.isFinite(day.ah) && Number.isFinite(day.close) && day.close <= now)
+  const last = days.sort((a, b) => b.close - a.close)[0]
+  if (!last || !positions.length) return { status: positions.length ? 'unavailable' : 'empty' }
+  for (let cursor = last.close; cursor <= now; cursor += 86400) {
+    if (!calendar.covered_months?.includes(nyDay(cursor).slice(0, 7))) return { status: 'unavailable' }
+  }
+  const values = []
+  for (const position of positions) {
+    const time = Date.parse(position.market_trade_at) / 1000
+    const price = Number(position.market_trade_price), entry = Number(position.avg_entry_price), qty = Number(position.qty)
+    if (!Number.isFinite(time) || time < last.ah || time >= last.close ||
+        !position.market_trade_price || !Number.isFinite(price) || price <= 0 ||
+        !position.avg_entry_price || !Number.isFinite(entry) || entry <= 0 ||
+        !position.qty || !Number.isFinite(qty) || qty === 0 || !['long', 'short'].includes(position.side)) return { status: 'unavailable' }
+    values.push({ pnl: Math.abs(qty) * (price - entry) * (position.side === 'short' ? -1 : 1), time })
+  }
+  return { status: 'estimated', pnl: values.reduce((sum, row) => sum + row.pnl, 0), oldest: Math.min(...values.map(row => row.time)) }
+}
+
 export function sessionBoundaries(series, timeframe, calendar = {}) {
   const match = /^(\d+)(Min|H)$/i.exec(timeframe || '')
   if (!match) return []

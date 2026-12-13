@@ -24,8 +24,10 @@
     <template v-if="selectedContext">
       <q-banner v-if="closedReference" class="bg-blue-1 q-mb-md">
         Mercato chiuso · equity dell'ultimo campione visibile: {{ money(closedReference.equity) }} · {{ dateTime(closedReference.timestamp) }} (New York).
-        Le posizioni e il P&amp;L aperto riportano i valori correnti Alpaca: non è disponibile una fotografia delle posizioni allo stesso orario.
+        La tabella riporta i valori correnti Alpaca. Il P&amp;L stimato usa gli ultimi trade AH, che possono avere orari diversi dal campione equity.
       </q-banner>
+      <q-banner v-if="closedPnl.status === 'estimated'" class="bg-blue-1 q-mb-md">Mercato chiuso · P&amp;L aperto stimato dagli ultimi trade AH delle posizioni attuali; il più vecchio è del {{ dateTime(new Date(closedPnl.oldest * 1000).toISOString()) }} (New York). Non è un valore ufficiale Alpaca.</q-banner>
+      <q-banner v-else-if="closedPnl.status === 'unavailable'" class="bg-amber-1 q-mb-md">Mercato chiuso · P&amp;L AH non disponibile per tutte le posizioni. La tabella mostra i valori correnti Alpaca.</q-banner>
       <div class="row q-col-gutter-sm q-mb-md">
         <div v-for="metric in metrics" :key="metric.label" class="col-6 col-md-3">
           <q-card flat bordered><q-card-section>
@@ -137,7 +139,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { api } from 'boot/axios'
 import PortfolioEquityChart from './PortfolioEquityChart.vue'
-import { standardPortfolioPoints, closedMarketEquity } from '../utils/portfolioSessions.mjs'
+import { standardPortfolioPoints, closedMarketEquity, closedMarketPositionPnl } from '../utils/portfolioSessions.mjs'
 import { positionPnl, portfolioOpenPnl, normalizedPerformance, periodIndicators, periodBounds, historyWindows, archivedHistoryWindows, defaultPortfolioContext, loadHistoryWindows, horizonDays, validTimeframes, validPeriods, TIMEFRAME_LIMITS, symbolLegend, positionCycles, openingPositions } from '../utils/portfolioDashboard.mjs'
 
 export default {
@@ -161,6 +163,7 @@ export default {
     const dateTime = value => !value || !Number.isFinite(Date.parse(value)) ? '—' : new Intl.DateTimeFormat('it-IT', { timeZone: 'America/New_York', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(value))
     const loadedTimeframe = ref('5Min')
     const closedReference = ref(null)
+    const closedPnl = ref({ status: 'inactive' })
     const performance = computed(() => normalizedPerformance(points.value, capitalActivities.value, capitalComplete.value, loadedTimeframe.value))
     const stats = computed(() => periodIndicators(performance.value.points, loadedTimeframe.value))
     const periodOptions = computed(() => validPeriods(timeframe.value))
@@ -215,7 +218,7 @@ export default {
       { label: 'Liquidità', value: money(account.value.cash) },
       { label: 'Buying power', value: money(account.value.buying_power) },
       { label: 'Esposizione lorda', value: money(exposure.value) },
-      { label: 'P&L aperto Alpaca', value: money(Object.keys(account.value).length ? portfolioOpenPnl(positions.value) : null) },
+      { label: closedPnl.value.status === 'estimated' ? 'P&L aperto stimato · AH' : closedPnl.value.status === 'unavailable' ? 'P&L aperto AH' : 'P&L aperto Alpaca', value: money(closedPnl.value.status === 'estimated' ? closedPnl.value.pnl : closedPnl.value.status === 'unavailable' ? null : Object.keys(account.value).length ? portfolioOpenPnl(positions.value) : null) },
 
       { label: 'Posizioni aperte', value: Object.keys(account.value).length ? positions.value.length : '—' }
     ])
@@ -253,7 +256,7 @@ export default {
     const reset = () => {
       cycleVersion++; cycleController?.abort(); cycleStatus.value = 'idle'; cycleError.value = ''; openingQuantities.value = {}; loadedBounds = null
       account.value = {}; positions.value = []; points.value = []; orders.value = []; fills.value = []; capitalActivities.value = []; capitalComplete.value = false
-      errors.value = []; updatedAt.value = ''; appliedLabel.value = ''; historyCache.value = {}; activitiesCache.value = {}; tradingCalendar.value = {}; calendarWarning.value = ''; closedReference.value = null
+      errors.value = []; updatedAt.value = ''; appliedLabel.value = ''; historyCache.value = {}; activitiesCache.value = {}; tradingCalendar.value = {}; calendarWarning.value = ''; closedReference.value = null; closedPnl.value = { status: 'inactive' }
       ordersTruncated.value = false; fillsTruncated.value = false; selectedOrder.value = null
     }
     const loadAll = async () => {
@@ -285,7 +288,7 @@ export default {
         }).then(data => ({ data })),
         request('orders', { ...bounds, status: 'all' }), request('orders', { status: 'open' }),
         request('activities', { ...bounds, activity_types: 'FILL', direction: 'asc', page_size: 100, fetch_all: true, max_pages: 50, prefer_cache: false }),
-        request('trading-calendar', { start: new Date(Date.parse(bounds.after) - 86400000).toISOString().slice(0, 10), end: new Date(Date.parse(bounds.until) + 86400000).toISOString().slice(0, 10) }),
+        request('trading-calendar', { start: new Date(Math.min(Date.parse(bounds.after) - 86400000, now.getTime() - 8 * 86400000)).toISOString().slice(0, 10), end: new Date(Math.max(Date.parse(bounds.until) + 86400000, now.getTime() + 86400000)).toISOString().slice(0, 10) }),
         request('activities', { activity_types: 'CSD,CSW,ACATC,ACATS,FOPT,JNLC,JNLS,JNL', direction: 'asc', page_size: 100, fetch_all: true, max_pages: 100, prefer_cache: false })
       ])
       if (version !== requestVersion) return
@@ -301,6 +304,7 @@ export default {
         if (calendar.missing_months?.length) calendarWarning.value = `Calendario non disponibile per: ${calendar.missing_months.join(', ')}. Sessioni non indicate in questi mesi.`
       } else calendarWarning.value = 'Calendario di trading non disponibile: sessioni non indicate.'
       if (portfolio) { account.value = portfolio.account || {}; positions.value = portfolio.positions || [] }
+      if (portfolio && calendar) closedPnl.value = closedMarketPositionPnl(positions.value, calendar, now.getTime() / 1000)
       if (history) { points.value = session.value === 'standard' ? standardPortfolioPoints(history.points || [], history.timeframe || tf, calendar || {}) : (history.points || []); historyCache.value = history.cache || {} }
       closedReference.value = closedMarketEquity(points.value, history?.timeframe || tf, session.value, calendar || {}, now.getTime() / 1000, bounds)
       const merged = new Map((historical?.orders || []).map(row => [row.id, { ...row, _open: !['filled', 'canceled', 'expired', 'rejected', 'replaced', 'stopped'].includes(row.status) }]))
@@ -344,7 +348,7 @@ export default {
     onBeforeUnmount(() => clearTimeout(filterTimer))
     const sessionOptions = [{ label: 'Standard · include overnight', value: 'standard' }, { label: 'Regolare', value: 'market_hours' }, { label: 'Premarket + after-hours', value: 'extended_hours' }, { label: 'Continua · include chiusure', value: 'continuous' }]
     const orderStatusOptions = [{ label: 'Tutti', value: 'all' }, { label: 'Aperti', value: 'open' }, { label: 'Chiusi', value: 'closed' }]
-    return { contexts, selectedContext, contextsLoading, loading, errors, updatedAt, context, contextOptions, currency, money, dateTime, metrics, periodMetrics, loadedTimeframe, selectedSymbols, symbolOptions, symbolsLegend, selectedFills, orders, openingQuantities, cycleStatus, cycleError, cycleFillColumns, validRange, timeframeGuide, filterMessage, tradingCalendar, calendarWarning, closedReference,
+    return { contexts, selectedContext, contextsLoading, loading, errors, updatedAt, context, contextOptions, currency, money, dateTime, metrics, periodMetrics, loadedTimeframe, selectedSymbols, symbolOptions, symbolsLegend, selectedFills, orders, openingQuantities, cycleStatus, cycleError, cycleFillColumns, validRange, timeframeGuide, filterMessage, tradingCalendar, calendarWarning, closedReference, closedPnl,
       performance, chartMode, period, timeframe, session, start, end, periodOptions, timeframeOptions, sessionOptions, logarithmic, points, historyCache, activitiesCache, appliedLabel,
       positions, positionColumns, tab, search, visibleOrders, orderColumns, orderStatus, orderStatusOptions, ordersTruncated, fills, fillColumns, fillsTruncated,
       analysisRows, analysisColumns, selectedOrder, orderEvents, orderFills, loadAll, changeContext }

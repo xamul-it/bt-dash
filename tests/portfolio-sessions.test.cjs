@@ -74,3 +74,19 @@ test('closed reference uses the last visible equity only for a current standard 
   assert.equal(closedMarketEquity(samples, '5Min', 'standard', calendar, now, { ...bounds, until: '2026-07-17T00:00Z' }), null)
   assert.equal(closedMarketEquity(samples, '5Min', 'standard', calendar, seconds('2026-07-14T23:55Z'), bounds), null)
 })
+
+test('closed P&L uses the latest completed AH trades and requires every position', async () => {
+  const { closedMarketPositionPnl } = await sessions
+  const now = seconds('2026-07-18T12:00Z')
+  const long = { side: 'long', qty: '10', avg_entry_price: '100', market_trade_price: '102', market_trade_at: '2026-07-14T23:59:00Z', unrealized_pl: '0' }
+  const short = { side: 'short', qty: '-2', avg_entry_price: '100', market_trade_price: '99', market_trade_at: '2026-07-14T23:58:00Z' }
+  const result = closedMarketPositionPnl([long, short], calendar, now)
+  assert.equal(result.status, 'estimated')
+  assert.equal(result.pnl, 22)
+  assert.equal(result.oldest, seconds(short.market_trade_at))
+  assert.equal(closedMarketPositionPnl([long, { ...short, market_trade_at: '2026-07-14T19:00Z' }], calendar, now).status, 'unavailable')
+  assert.equal(closedMarketPositionPnl([long, { ...short, market_trade_price: null }], calendar, now).status, 'unavailable')
+  assert.equal(closedMarketPositionPnl([long], {}, now).status, 'inactive')
+  assert.equal(closedMarketPositionPnl([long], calendar, seconds('2026-07-20T08:00Z')).status, 'inactive')
+  assert.equal(closedMarketPositionPnl([], calendar, now).status, 'empty')
+})
