@@ -213,7 +213,7 @@
                 {{ differentComparisonDays[0].days }} giornate: solo Backtest {{ differentComparisonDays[0].backtestOnly.join(', ') || 'nessuna' }}; solo Alpaca {{ differentComparisonDays[0].alpacaOnly.join(', ') || 'nessuna' }}. Da questa finestra in poi il confronto tra le due tabelle non è affidabile.
               </div>
             </q-banner>
-            <BaselineComparison :selected-baseline="selectedBaseline" :windows="comparisonWindows"
+            <BaselineComparison :selected-baseline="selectedBaseline" :windows="comparisonWindows" show-empirical-cumulative
               daily-series-label="risultati giornalieri dei run"
               calendar-note="Le finestre contengono 3, 5…25 giornate valide, saltando quelle aperte o senza trade." />
           </template>
@@ -237,7 +237,7 @@
             <div v-if="differentComparisonDays.length" class="text-warning text-weight-medium q-mt-xs">
               Le date differiscono tra le due tabelle: vedi il dettaglio sopra la tabella Backtest.
             </div>
-            <BaselineComparison :selected-baseline="selectedBaseline" :windows="alpacaComparisonWindows"
+            <BaselineComparison :selected-baseline="selectedBaseline" :windows="alpacaComparisonWindows" show-empirical-cumulative
               daily-series-label="risultati giornalieri dei run"
               calendar-note="I risultati Alpaca includono soltanto uscite eseguite; la baseline è Backtrader. Le finestre contengono 3, 5…25 giornate valide, saltando quelle aperte o senza trade." />
           </template>

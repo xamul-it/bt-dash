@@ -26,6 +26,9 @@
           <tr><td>Compatibilità statistica <StatisticalHelp indicator="compatibility" /></td><td>—</td><td v-for="window in windows" :key="`compatibility-${window.days}`">
             <ComparisonInfo :class="compatibilityColor(window.comparison)" :text="compatibilityDirectionText(window.comparison)" label="Dettaglio compatibilità statistica">{{ compatibilityLabel(window.comparison) }}</ComparisonInfo>
           </td></tr>
+          <tr v-if="showEmpiricalCumulative"><td>Compatibilità empirica del cumulato <StatisticalHelp indicator="empiricalCumulative" /><div class="text-caption text-grey-7">Esplorativa · finestre storiche</div></td><td>—</td><td v-for="window in windows" :key="`empirical-${window.days}`">
+            <ComparisonInfo :text="empiricalDetails(window.comparison?.recent?.empirical_cumulative)" label="Dettaglio compatibilità empirica">{{ empiricalLabel(window.comparison?.recent?.empirical_cumulative) }}</ComparisonInfo>
+          </td></tr>
           <tr>
             <td>Coerenza storica della serie <StatisticalHelp indicator="continuous" /><div class="text-caption text-grey-7">Esplorativa · {{ dailySeriesLabel }}</div></td>
             <td>—</td>
@@ -80,6 +83,7 @@ export default {
     windows: { type: Array, default: () => [] },
     dailySeriesLabel: { type: String, default: 'portafoglio giornaliero' },
     calendarNote: { type: String, default: 'Le date seguono il calendario di trading; i giorni senza evidenze restano fuori dal campione.' },
+    showEmpiricalCumulative: { type: Boolean, default: false },
   },
   computed: {
     referenceExcludedDays() {
@@ -95,6 +99,14 @@ export default {
   methods: {
     ...compatibilityMethods,
     returnColor,
+    empiricalLabel(value) {
+      return value?.status === 'available' && Number.isFinite(value.fraction) ? this.pct(value.fraction) : '—'
+    },
+    empiricalDetails(value) {
+      if (value?.status !== 'available') return value?.reason || 'Compatibilità empirica non disponibile; verifica la disponibilità dei dati storici.'
+      const signed = (number) => `${number >= 0 ? '+' : ''}${(number * 100).toFixed(2)}`
+      return `Cumulato recente: ${signed(value.cumulative)} punti percentuali; media storica: ${signed(value.historical_mean)} punti. Percentile direzionale: ${this.pct(value.percentile)}. Finestre storiche: ${value.historical_windows}; inferiori o uguali: ${value.lower_count}; superiori o uguali: ${value.upper_count}. Riferimento: ${value.historical_start} – ${value.historical_end}. Le finestre si sovrappongono.`
+    },
     exclusionsText(recent) {
       const dates = recent.excluded_days.map(day => `${day.date}: ${day.reason}`).join('; ')
       return `Giornate escluse dal calcolo: ${dates}. Le giornate escluse vengono saltate prima di formare le finestre. Disponibili ${recent.effective_day_count} giornate valide; il confronto richiede il numero indicato nella colonna.`

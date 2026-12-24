@@ -4,6 +4,16 @@ const limits = 'Confronto esplorativo: K/B non è la probabilità che la strateg
 const categories = 'rₜ è il rendimento semplice giornaliero del portafoglio. μ è la media aritmetica di tutte le sedute precedenti alle ultime 25, identica per le finestre correnti. Si aggiorna quando avanza il run. Confronti stretti: un rendimento uguale a μ non è sotto media. Zero resta distinto dalle perdite.'
 
 export default {
+  empiricalCumulative: {
+    title: 'Compatibilità empirica del cumulato',
+    purpose: 'Confronta la somma dei risultati giornalieri recenti con le finestre storiche della stessa durata della baseline selezionata.',
+    details: [
+      'Ogni risultato giornaliero è il PnL diviso per il capitale di ingresso; il cumulato è la somma aritmetica di questi risultati, non il rendimento composto del conto. Sono usate solo giornate valide e lo storico precedente alla finestra recente.',
+      'Il percentile è la quota di cumulati storici inferiori o uguali a quello recente. La compatibilità bilaterale è il doppio della coda più piccola, fino al 100%. Apri il valore per vedere direzione, numero di finestre e date.',
+      'Le finestre storiche si sovrappongono e non sono osservazioni indipendenti. La percentuale descrive la rarità storica del cumulato: non è la probabilità che la strategia sia invariata e non costituisce un segnale operativo.',
+    ],
+    formulas: ['Compatibilità = min(100%, 2 × min(quota storica ≤ cumulato, quota storica ≥ cumulato))'],
+  },
   compatibility: {
     title: 'Compatibilità statistica della media dei trade',
     purpose: 'Valuta quanto il gain medio dei trade della finestra si discosta dalla media della baseline, tenendo conto della sua dispersione e del numero di trade recenti.',
