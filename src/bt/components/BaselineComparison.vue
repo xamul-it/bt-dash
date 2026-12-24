@@ -100,12 +100,14 @@ export default {
     ...compatibilityMethods,
     returnColor,
     empiricalLabel(value) {
-      return value?.status === 'available' && Number.isFinite(value.fraction) ? this.pct(value.fraction) : '—'
+      return value?.method === 'empirical_cumulative_matched_assets_v1' && value?.status === 'available' && Number.isFinite(value.fraction) ? this.pct(value.fraction) : '—'
     },
     empiricalDetails(value) {
       if (value?.status !== 'available') return value?.reason || 'Compatibilità empirica non disponibile; verifica la disponibilità dei dati storici.'
+      if (value.method !== 'empirical_cumulative_matched_assets_v1') return 'Il servizio non ha ancora caricato il confronto basato sul numero di titoli.'
       const signed = (number) => `${number >= 0 ? '+' : ''}${(number * 100).toFixed(2)}`
-      return `Cumulato recente: ${signed(value.cumulative)} punti percentuali; media storica: ${signed(value.historical_mean)} punti. Percentile direzionale: ${this.pct(value.percentile)}. Finestre storiche: ${value.historical_windows}; inferiori o uguali: ${value.lower_count}; superiori o uguali: ${value.upper_count}. Riferimento: ${value.historical_start} – ${value.historical_end}. Le finestre si sovrappongono.`
+      const assets = Array.isArray(value.asset_counts) ? value.asset_counts.join(' → ') : 'non disponibile'
+      return `Cumulato recente: ${signed(value.cumulative)} punti percentuali; media storica: ${signed(value.historical_mean)} punti. Titoli per giornata, in ordine cronologico: ${assets}. Percentile direzionale: ${this.pct(value.percentile)}. Finestre storiche comparabili: ${value.historical_windows} su ${value.historical_candidates}; inferiori o uguali: ${value.lower_count}; superiori o uguali: ${value.upper_count}. Riferimento: ${value.historical_start} – ${value.historical_end}. Le finestre si sovrappongono.`
     },
     exclusionsText(recent) {
       const dates = recent.excluded_days.map(day => `${day.date}: ${day.reason}`).join('; ')

@@ -6,9 +6,10 @@ const categories = 'rₜ è il rendimento semplice giornaliero del portafoglio. 
 export default {
   empiricalCumulative: {
     title: 'Compatibilità empirica del cumulato',
-    purpose: 'Confronta la somma dei risultati giornalieri recenti con le finestre storiche della stessa durata della baseline selezionata.',
+    purpose: 'Confronta il cumulato recente con finestre storiche della stessa durata e con lo stesso numero di titoli per giornata.',
     details: [
-      'Ogni risultato giornaliero è il PnL diviso per il capitale di ingresso; il cumulato è la somma aritmetica di questi risultati, non il rendimento composto del conto. Sono usate solo giornate valide e lo storico precedente alla finestra recente.',
+      'Per ogni giornata storica si usano i primi titoli nell’ordine di invio della simulazione, nello stesso numero della corrispondente giornata recente. Se il numero cambia, si applica la stessa sequenza giorno per giorno. Le finestre senza abbastanza titoli riconciliati sono escluse.',
+      'Ogni risultato giornaliero è il PnL diviso per il capitale di ingresso dei titoli considerati; il cumulato è la somma aritmetica, non il rendimento composto del conto. I pesi sono quelli effettivi della simulazione storica: non è un nuovo backtest con capitale ridotto.',
       'Il percentile è la quota di cumulati storici inferiori o uguali a quello recente. La compatibilità bilaterale è il doppio della coda più piccola, fino al 100%. Apri il valore per vedere direzione, numero di finestre e date.',
       'Le finestre storiche si sovrappongono e non sono osservazioni indipendenti. La percentuale descrive la rarità storica del cumulato: non è la probabilità che la strategia sia invariata e non costituisce un segnale operativo.',
     ],
