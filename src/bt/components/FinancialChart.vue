@@ -251,6 +251,7 @@ export default {
           secondsVisible: false,
           rightOffset: 2,
           barSpacing: this.mode === "market" ? 8 : 5,
+          ...(this.mode === "equity" ? { minBarSpacing: 0.01, lockVisibleTimeRangeOnResize: true } : {}),
         },
         localization: { locale: "it-IT" },
         handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true },
@@ -369,6 +370,7 @@ export default {
       this.legend = {
         date: this.formatTime(last.time),
         value: last.value,
+        comparison: this.comparisonData.find(point => point.time === last.time)?.value,
         drawdown: lastDrawdown?.value,
       };
       this.chart.subscribeCrosshairMove((param) => {

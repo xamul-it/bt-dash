@@ -77,6 +77,7 @@
       </div>
     </div>
 
+    <WatchtowerBacktest />
     <WatchtowerRegistrations />
     <div v-if="selectedPortfolioSummary" class="text-caption text-grey-7 q-mb-md">
       {{ selectedPortfolioSummary }}
@@ -583,10 +584,11 @@ import { Notify } from 'quasar'
 import { useRoute } from 'vue-router'
 import DashboardFavorite from '../components/DashboardFavorite.vue'
 import WatchtowerRegistrations from '../components/WatchtowerRegistrations.vue'
+import WatchtowerBacktest from '../components/WatchtowerBacktest.vue'
 
 export default defineComponent({
   name: 'WatchtowerPage',
-  components: { WatchtowerRegistrations, DashboardFavorite },
+  components: { WatchtowerBacktest, WatchtowerRegistrations, DashboardFavorite },
   setup() {
     const route = useRoute()
     const runs = ref([])
@@ -1997,6 +1999,12 @@ export default defineComponent({
   backdrop-filter: blur(8px);
   padding: 12px 0;
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 700px) {
+  .watchtower-toolbar:has(+ .backtest-open) {
+    position: static;
+  }
 }
 
 .watchtower-grid {
