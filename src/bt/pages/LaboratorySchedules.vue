@@ -56,6 +56,10 @@
               <div class="text-caption q-mt-xs">
                 <q-icon name="date_range" /> {{ config(run).fromdate }} → {{ config(run).todate }}
               </div>
+              <q-btn v-if="changes[run.id]" outline dense no-caps color="primary" icon="difference"
+                class="q-mt-sm q-px-sm" :label="changes[run.id].label"
+                :aria-label="'Variazioni rispetto al run precedente · ' + changes[run.id].label"
+                @click="changeDetail = changes[run.id]" />
             </q-card-section>
 
             <q-card-section>
@@ -101,6 +105,41 @@
       </div>
     </div>
 
+    <q-dialog :model-value="!!changeDetail" @update:model-value="changeDetail = null">
+      <q-card v-if="changeDetail" style="width: 540px; max-width: 95vw; overflow-wrap: anywhere">
+        <q-bar>
+          <div class="text-subtitle2">Variazioni tra esecuzioni</div>
+          <q-space />
+          <q-btn flat round dense icon="close" aria-label="Chiudi variazioni" v-close-popup />
+        </q-bar>
+        <q-card-section>
+          <div v-for="(item, idx) in [changeDetail.previous, changeDetail.run]" :key="item.id">
+            {{ idx ? 'Attuale' : 'Precedente' }} · {{ date(item.created_at) }} · {{ item.id.slice(0, 8) }}
+            <span v-if="changeDetail.known"> · {{ config(item).symbols.length }} simboli</span>
+          </div>
+          <p v-if="!changeDetail.known" class="q-mt-sm">Elenco dei simboli mancante in almeno un run.</p>
+          <div v-if="changeDetail.added.length" class="q-mt-md">
+            <b>Aggiunti ({{ changeDetail.added.length }})</b>
+            <div>{{ changeDetail.added.join(', ') }}</div>
+          </div>
+          <div v-if="changeDetail.removed.length" class="q-mt-md">
+            <b>Rimossi ({{ changeDetail.removed.length }})</b>
+            <div>{{ changeDetail.removed.join(', ') }}</div>
+          </div>
+          <div class="q-mt-md text-weight-medium">
+            {{ changeDetail.fields.length ? 'Parametri modificati' : 'Parametri invariati' }}
+          </div>
+          <div v-for="field in changeDetail.fields" :key="field.key" class="q-mt-sm">
+            <div class="text-caption">{{ field.key }}</div>
+            {{ field.before }} → {{ field.after }}
+          </div>
+          <div class="text-caption text-grey-7 q-mt-md">
+            Il confronto usa le configurazioni salvate, inclusi i simboli di riferimento.
+            Non considera lo scorrimento delle date o le revisioni dei prezzi.
+          </div>
+        </q-card-section>
+      </q-card>
+    </q-dialog>
     <q-dialog v-model="scheduleDialog" persistent>
       <q-card style="width: 560px; max-width: 95vw">
         <q-card-section class="row items-start">
@@ -149,7 +188,7 @@ import { api } from "boot/axios";
 import { constants } from "boot/constants";
 import DashboardFavorite from '../components/DashboardFavorite.vue';
 import { loadDashboardFavorites, isDashboardFavorite } from '../utils/dashboardFavorites';
-import { scheduleForRun, newestRuns } from '../utils/scheduledRuns.mjs';
+import { scheduleForRun, newestRuns, scheduleChanges } from '../utils/scheduledRuns.mjs';
 
 export default {
   components: { DashboardFavorite },
@@ -166,6 +205,7 @@ export default {
       timer: null,
       historyGroupKey: "",
       historyTitle: "",
+      changeDetail: null,
       scheduleDialog: false,
       scheduleRun: null,
       scheduleRow: null,
@@ -192,6 +232,9 @@ export default {
             request_snapshot: { schedule_id: row.id, configuration: row.configuration },
           }] };
         });
+    },
+    changes() {
+      return this.historyGroupKey ? scheduleChanges(this.cards, this.historyGroupKey) : {};
     },
     cards() {
       if (this.historyGroupKey) return this.runGroups.find(group => group.key === this.historyGroupKey)?.runs || [];
